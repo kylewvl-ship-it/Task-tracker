@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a0a0a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Tasks" />
+  <title>Task Tracker</title>
+
+  <!-- PWA Manifest inline -->
+  <script>
+    const manifestData = {
+      name: "Task Tracker",
+      short_name: "Tasks",
+      start_url: "./",
+      display: "standalone",
+      background_color: "#0a0a0a",
+      theme_color: "#0a0a0a",
+      orientation: "portrait",
+      icons: [
+        { src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='32' fill='%230a0a0a'/%3E%3Ctext x='96' y='130' font-size='100' text-anchor='middle'%3E%E2%9C%93%3C/text%3E%3C/svg%3E", sizes: "192x192", type: "image/svg+xml" },
+        { src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='80' fill='%230a0a0a'/%3E%3Ctext x='256' y='360' font-size='280' text-anchor='middle'%3E%E2%9C%93%3C/text%3E%3C/svg%3E", sizes: "512x512", type: "image/svg+xml" }
+      ]
+    };
+    const blob = new Blob([JSON.stringify(manifestData)], { type: "application/json" });
+    const manifestURL = URL.createObjectURL(blob);
+    const link = document.createElement("link");
+    link.rel = "manifest";
+    link.href = manifestURL;
+    document.head.appendChild(link);
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg: #0a0a0a;
+      --surface: #111111;
+      --surface2: #161616;
+      --border: #1f1f1f;
+      --border2: #2a2a2a;
+      --text: #ede8e0;
+      --muted: #6b6560;
+      --muted2: #3a3530;
+      --accent1: #ff4d4d;
+      --accent2: #ffaa00;
+      --accent3: #00d68f;
+      --accent4: #4d9eff;
+      --accent5: #b97fff;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'JetBrains Mono', monospace;
+      min-height: 100vh;
+      min-height: 100dvh;
+      overscroll-behavior: none;
+    }
+
+    /* ── HEADER ── */
+    .header {
+      padding: calc(var(--safe-top) + 20px) 20px 0;
+      background: var(--bg);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .header-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .header-label {
+      font-size: 10px;
+      letter-spacing: 0.25em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .header-title {
+      font-family: 'Syne', sans-serif;
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1;
+    }
+
+    .header-right {
+      text-align: right;
+    }
+
+    .overall-pct {
+      font-family: 'Syne', sans-serif;
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      line-height: 1;
+      transition: color 0.4s;
+    }
+
+    .overall-sub {
+      font-size: 10px;
+      color: var(--muted);
+      margin-top: 2px;
+      letter-spacing: 0.05em;
+    }
+
+    /* ── GLOBAL PROGRESS ── */
+    .global-bar {
+      height: 2px;
+      background: var(--border);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .global-bar-fill {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, var(--accent1), var(--accent2), var(--accent3));
+      transform-origin: left;
+      transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    /* ── MAIN ── */
+    .main {
+      padding: 16px 20px;
+      padding-bottom: calc(var(--safe-bottom) + 100px);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* ── TASK CARD ── */
+    .task-card {
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      overflow: hidden;
+      transition: border-color 0.25s;
+    }
+
+    .task-card.open {
+      border-color: var(--card-color, var(--border2));
+    }
+
+    .task-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 16px;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .task-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      flex-shrink: 0;
+      background: color-mix(in srgb, var(--card-color) 15%, transparent);
+      border: 1px solid color-mix(in srgb, var(--card-color) 30%, transparent);
+    }
+
+    .task-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .task-title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 7px;
+    }
+
+    .task-title {
+      font-family: 'Syne', sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: color 0.2s;
+    }
+
+    .task-title.done { color: var(--muted); text-decoration: line-through; }
+
+    .done-badge {
+      font-size: 9px;
+      color: var(--accent3);
+      border: 1px solid color-mix(in srgb, var(--accent3) 40%, transparent);
+      border-radius: 4px;
+      padding: 1px 5px;
+      letter-spacing: 0.1em;
+      flex-shrink: 0;
+    }
+
+    .task-progress-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .task-bar {
+      flex: 1;
+      height: 3px;
+      background: var(--border);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .task-bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: var(--card-color);
+      transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .task-count {
+      font-size: 10px;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .task-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .task-pct {
+      font-family: 'Syne', sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--card-color);
+    }
+
+    .chevron {
+      font-size: 10px;
+      color: var(--muted2);
+      transition: transform 0.25s;
+      display: block;
+    }
+
+    .task-card.open .chevron { transform: rotate(180deg); }
+
+    /* ── SUBTASKS PANEL ── */
+    .subtasks-panel {
+      border-top: 1px solid var(--border);
+      max-height: 0;
+      overflow: hidden;
+      transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .task-card.open .subtasks-panel { max-height: 800px; }
+
+    .subtasks-inner { padding: 12px 16px 16px; }
+
+    .empty-hint {
+      font-size: 11px;
+      color: var(--muted2);
+      margin-bottom: 10px;
+      padding: 8px 0;
+    }
+
+    .subtask-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .subtask-row:last-of-type { border-bottom: none; }
+
+    .checkbox {
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      border: 1.5px solid var(--border2);
+      background: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 0.15s;
+    }
+
+    .checkbox.checked {
+      background: color-mix(in srgb, var(--card-color) 20%, transparent);
+      border-color: color-mix(in srgb, var(--card-color) 60%, transparent);
+    }
+
+    .checkbox.checked::after {
+      content: '✓';
+      font-size: 11px;
+      color: var(--card-color);
+      font-weight: 700;
+    }
+
+    .subtask-text {
+      flex: 1;
+      font-size: 13px;
+      color: var(--text);
+      line-height: 1.4;
+      transition: color 0.2s;
+    }
+
+    .subtask-text.done { color: var(--muted2); text-decoration: line-through; }
+
+    .del-btn {
+      background: none;
+      border: none;
+      color: var(--muted2);
+      cursor: pointer;
+      font-size: 12px;
+      padding: 4px 6px;
+      border-radius: 4px;
+      transition: color 0.15s;
+      flex-shrink: 0;
+    }
+
+    .del-btn:hover, .del-btn:active { color: var(--accent1); }
+
+    /* ── ADD SUBTASK ── */
+    .add-subtask-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .add-input {
+      flex: 1;
+      background: var(--surface2);
+      border: 1px solid var(--border2);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 12px;
+      color: var(--text);
+      font-family: 'JetBrains Mono', monospace;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .add-input:focus { border-color: var(--card-color, var(--border2)); }
+    .add-input::placeholder { color: var(--muted2); }
+
+    .add-btn {
+      background: color-mix(in srgb, var(--card-color) 20%, transparent);
+      border: 1px solid color-mix(in srgb, var(--card-color) 40%, transparent);
+      color: var(--card-color);
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-size: 12px;
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .delete-task-row {
+      margin-top: 12px;
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    .delete-task-btn {
+      background: none;
+      border: none;
+      color: var(--muted2);
+      font-size: 11px;
+      font-family: 'JetBrains Mono', monospace;
+      cursor: pointer;
+      letter-spacing: 0.05em;
+      padding: 4px 0;
+      transition: color 0.15s;
+    }
+
+    .delete-task-btn:hover, .delete-task-btn:active { color: var(--accent1); }
+
+    /* ── ADD TASK ── */
+    .add-task-wrap { margin-top: 4px; }
+
+    .add-task-trigger {
+      width: 100%;
+      background: transparent;
+      border: 1.5px dashed var(--border2);
+      border-radius: 14px;
+      padding: 16px;
+      font-size: 11px;
+      letter-spacing: 0.15em;
+      color: var(--muted2);
+      font-family: 'JetBrains Mono', monospace;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-transform: uppercase;
+    }
+
+    .add-task-trigger:hover, .add-task-trigger:active {
+      border-color: var(--border2);
+      color: var(--muted);
+    }
+
+    .new-task-form {
+      display: flex;
+      gap: 8px;
+    }
+
+    .new-task-input {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border2);
+      border-radius: 10px;
+      padding: 13px 16px;
+      font-size: 14px;
+      color: var(--text);
+      font-family: 'Syne', sans-serif;
+      font-weight: 600;
+      outline: none;
+    }
+
+    .new-task-input::placeholder { color: var(--muted2); font-weight: 400; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+    .new-task-input:focus { border-color: var(--border2); }
+
+    .confirm-btn {
+      background: var(--surface2);
+      border: 1px solid var(--border2);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 13px 16px;
+      font-size: 12px;
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .cancel-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 10px;
+      padding: 13px 14px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    /* ── FOOTER ── */
+    .footer {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      padding: 10px 20px;
+      padding-bottom: calc(var(--safe-bottom) + 10px);
+      background: linear-gradient(to top, var(--bg) 60%, transparent);
+      font-size: 10px;
+      color: var(--muted2);
+      letter-spacing: 0.08em;
+      text-align: center;
+    }
+
+    /* ── ANIMATIONS ── */
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .task-card { animation: fadeSlide 0.3s ease both; }
+    .task-card:nth-child(1) { animation-delay: 0.05s; }
+    .task-card:nth-child(2) { animation-delay: 0.10s; }
+    .task-card:nth-child(3) { animation-delay: 0.15s; }
+    .task-card:nth-child(4) { animation-delay: 0.20s; }
+    .task-card:nth-child(5) { animation-delay: 0.25s; }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-inner">
+    <div>
+      <div class="header-label">Personal OS</div>
+      <div class="header-title">Tasks</div>
+    </div>
+    <div class="header-right">
+      <div class="overall-pct" id="overallPct">0%</div>
+      <div class="overall-sub" id="overallSub">0 / 0 done</div>
+    </div>
+  </div>
+</div>
+<div class="global-bar">
+  <div class="global-bar-fill" id="globalBarFill" style="transform: scaleX(0)"></div>
+</div>
+
+<div class="main" id="taskList"></div>
+
+<div class="footer" id="footer">Saved locally · 0 tasks</div>
+
+<script>
+const STORAGE_KEY = 'task-tracker-pwa-v1';
+const COLORS = ['#ff4d4d','#ffaa00','#00d68f','#4d9eff','#b97fff','#ff7a4d','#00bcd4'];
+const ICONS  = ['📞','🚀','📚','⚡','🎯','🔧','💡','🌱','🛠️','🎨'];
+
+const DEFAULT = [
+  { id: 1, title: 'MercDialer Integration', color: '#ff4d4d', icon: '📞', subtasks: [
+    { id: 101, text: 'Set up devtest branch environment', done: false },
+    { id: 102, text: 'Configure Twilio Voice SDK', done: false },
+    { id: 103, text: 'Connect personal Supabase instance', done: false },
+    { id: 104, text: 'Test inbound/outbound call flows', done: false },
+  ]},
+  { id: 2, title: 'Micro SaaS Dev', color: '#ffaa00', icon: '🚀', subtasks: [
+    { id: 201, text: 'Define SMB niche & problem', done: false },
+    { id: 202, text: 'Build MVP — Next.js + Supabase', done: false },
+    { id: 203, text: 'Set up Stripe payments', done: false },
+    { id: 204, text: 'Launch landing page', done: false },
+  ]},
+  { id: 3, title: 'Dev Skills Roadmap', color: '#00d68f', icon: '📚', subtasks: [
+    { id: 301, text: 'Complete React fundamentals', done: false },
+    { id: 302, text: 'Learn Next.js App Router', done: false },
+    { id: 303, text: 'Master Prisma + PostgreSQL', done: false },
+    { id: 304, text: 'Build first AI-integrated feature', done: false },
+  ]},
+];
+
+let state = { tasks: [], expandedId: null };
+
+function load() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) { state.tasks = JSON.parse(raw); return; }
+  } catch {}
+  state.tasks = DEFAULT;
+}
+
+function save() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.tasks)); } catch {}
+}
+
+function uid() { return Date.now() + Math.floor(Math.random() * 10000); }
+
+function pct(subtasks) {
+  if (!subtasks.length) return 0;
+  return Math.round(subtasks.filter(s => s.done).length / subtasks.length * 100);
+}
+
+function render() {
+  const list = document.getElementById('taskList');
+  const totalSubs = state.tasks.reduce((a, t) => a + t.subtasks.length, 0);
+  const totalDone = state.tasks.reduce((a, t) => a + t.subtasks.filter(s => s.done).length, 0);
+  const overall = totalSubs ? Math.round(totalDone / totalSubs * 100) : 0;
+
+  document.getElementById('overallPct').textContent = overall + '%';
+  document.getElementById('overallPct').style.color = overall === 100 ? '#00d68f' : '#ede8e0';
+  document.getElementById('overallSub').textContent = `${totalDone} / ${totalSubs} done`;
+  document.getElementById('globalBarFill').style.transform = `scaleX(${overall / 100})`;
+  document.getElementById('footer').textContent = `Saved locally · ${state.tasks.length} tasks · ${totalSubs} subtasks`;
+
+  list.innerHTML = '';
+
+  state.tasks.forEach(task => {
+    const isOpen = state.expandedId === task.id;
+    const p = pct(task.subtasks);
+    const allDone = task.subtasks.length > 0 && task.subtasks.every(s => s.done);
+
+    const card = document.createElement('div');
+    card.className = 'task-card' + (isOpen ? ' open' : '');
+    card.style.setProperty('--card-color', task.color);
+
+    card.innerHTML = `
+      <div class="task-header" data-task="${task.id}">
+        <div class="task-icon">${task.icon}</div>
+        <div class="task-info">
+          <div class="task-title-row">
+            <div class="task-title ${allDone ? 'done' : ''}">${escHtml(task.title)}</div>
+            ${allDone ? '<div class="done-badge">DONE</div>' : ''}
+          </div>
+          <div class="task-progress-row">
+            <div class="task-bar"><div class="task-bar-fill" style="width:${p}%"></div></div>
+            <div class="task-count">${task.subtasks.filter(s=>s.done).length}/${task.subtasks.length}</div>
+          </div>
+        </div>
+        <div class="task-right">
+          <div class="task-pct">${p}%</div>
+          <span class="chevron">▼</span>
+        </div>
+      </div>
+      <div class="subtasks-panel">
+        <div class="subtasks-inner">
+          ${task.subtasks.length === 0 ? '<div class="empty-hint">No subtasks yet.</div>' : ''}
+          ${task.subtasks.map(sub => `
+            <div class="subtask-row">
+              <div class="checkbox ${sub.done ? 'checked' : ''}" data-toggle="${task.id}:${sub.id}"></div>
+              <div class="subtask-text ${sub.done ? 'done' : ''}">${escHtml(sub.text)}</div>
+              <button class="del-btn" data-delsub="${task.id}:${sub.id}">✕</button>
+            </div>
+          `).join('')}
+          <div class="add-subtask-row">
+            <input class="add-input" placeholder="Add subtask..." data-addinput="${task.id}" />
+            <button class="add-btn" data-addsubbtn="${task.id}">+ Add</button>
+          </div>
+          <div class="delete-task-row">
+            <button class="delete-task-btn" data-deltask="${task.id}">— Delete task</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    list.appendChild(card);
+  });
+
+  // Add task button
+  const addWrap = document.createElement('div');
+  addWrap.className = 'add-task-wrap';
+  if (state.tasks.length < 10) {
+    addWrap.innerHTML = `<button class="add-task-trigger" id="addTaskTrigger">+ New Task (${state.tasks.length}/10)</button>`;
+  }
+  list.appendChild(addWrap);
+}
+
+function escHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function showNewTaskForm() {
+  const addWrap = document.querySelector('.add-task-wrap');
+  addWrap.innerHTML = `
+    <div class="new-task-form">
+      <input class="new-task-input" id="newTaskInput" placeholder="Task name..." maxlength="60" />
+      <button class="confirm-btn" id="confirmTask">Add</button>
+      <button class="cancel-btn" id="cancelTask">✕</button>
+    </div>
+  `;
+  const inp = document.getElementById('newTaskInput');
+  inp.focus();
+
+  document.getElementById('confirmTask').addEventListener('click', commitNewTask);
+  document.getElementById('cancelTask').addEventListener('click', render);
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Enter') commitNewTask();
+    if (e.key === 'Escape') render();
+  });
+}
+
+function commitNewTask() {
+  const inp = document.getElementById('newTaskInput');
+  const val = inp ? inp.value.trim() : '';
+  if (!val || state.tasks.length >= 10) return;
+  const idx = state.tasks.length % COLORS.length;
+  state.tasks.push({ id: uid(), title: val, color: COLORS[idx], icon: ICONS[idx], subtasks: [] });
+  save();
+  render();
+}
+
+// Event delegation
+document.getElementById('taskList').addEventListener('click', e => {
+  // Toggle expand
+  const hdr = e.target.closest('[data-task]');
+  if (hdr && !e.target.closest('[data-toggle],[data-delsub],[data-addsubbtn],[data-deltask],.add-input')) {
+    const id = +hdr.dataset.task;
+    state.expandedId = state.expandedId === id ? null : id;
+    render(); return;
+  }
+
+  // Toggle subtask
+  const tog = e.target.closest('[data-toggle]');
+  if (tog) {
+    const [tid, sid] = tog.dataset.toggle.split(':').map(Number);
+    const task = state.tasks.find(t => t.id === tid);
+    if (task) { const sub = task.subtasks.find(s => s.id === sid); if (sub) sub.done = !sub.done; }
+    save(); render(); return;
+  }
+
+  // Delete subtask
+  const dsub = e.target.closest('[data-delsub]');
+  if (dsub) {
+    const [tid, sid] = dsub.dataset.delsub.split(':').map(Number);
+    const task = state.tasks.find(t => t.id === tid);
+    if (task) task.subtasks = task.subtasks.filter(s => s.id !== sid);
+    save(); render(); return;
+  }
+
+  // Add subtask btn
+  const addbtn = e.target.closest('[data-addsubbtn]');
+  if (addbtn) {
+    const tid = +addbtn.dataset.addsubbtn;
+    const inp = document.querySelector(`[data-addinput="${tid}"]`);
+    const val = inp ? inp.value.trim() : '';
+    if (!val) return;
+    const task = state.tasks.find(t => t.id === tid);
+    if (task) task.subtasks.push({ id: uid(), text: val, done: false });
+    save(); render(); return;
+  }
+
+  // Delete task
+  const dt = e.target.closest('[data-deltask]');
+  if (dt) {
+    const tid = +dt.dataset.deltask;
+    state.tasks = state.tasks.filter(t => t.id !== tid);
+    if (state.expandedId === tid) state.expandedId = null;
+    save(); render(); return;
+  }
+
+  // Add task trigger
+  if (e.target.id === 'addTaskTrigger') { showNewTaskForm(); return; }
+});
+
+// Enter key on subtask inputs
+document.getElementById('taskList').addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  const inp = e.target.closest('[data-addinput]');
+  if (inp) {
+    const tid = +inp.dataset.addinput;
+    const val = inp.value.trim();
+    if (!val) return;
+    const task = state.tasks.find(t => t.id === tid);
+    if (task) task.subtasks.push({ id: uid(), text: val, done: false });
+    save(); render();
+  }
+});
+
+// Service Worker for offline
+if ('serviceWorker' in navigator) {
+  const swCode = `
+    const CACHE = 'task-tracker-v1';
+    self.addEventListener('install', e => {
+      e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', './index.html'])));
+      self.skipWaiting();
+    });
+    self.addEventListener('activate', e => {
+      e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))));
+      self.clients.claim();
+    });
+    self.addEventListener('fetch', e => {
+      e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).catch(() => caches.match('./index.html'))));
+    });
+  `;
+  const swBlob = new Blob([swCode], { type: 'application/javascript' });
+  const swURL = URL.createObjectURL(swBlob);
+  navigator.serviceWorker.register(swURL).catch(() => {});
+}
+
+load();
+render();
+</script>
+</body>
+</html>
